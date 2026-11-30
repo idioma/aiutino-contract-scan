@@ -2,6 +2,39 @@
 // Autore: Aiutino (Sfida Wallet). Nessuna chiave: conosce solo PAY_TO. Ordine: verify -> lavoro -> settle.
 // Endpoint leggeri eseguiti qui (sopravvivono al box); /v1/deep inoltrato al box via tunnel (URL in KV), 503 senza addebito se giù.
 import SEL from "./selectors.json";
+import { DurableObject } from "cloudflare:workers";
+
+// Coda per /v1/deep: il box non è raggiungibile in ingresso (porte 7844 bloccate), quindi è il box a interrogare la coda (pull).
+export class DeepQueue extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); this.jobs = []; this.waiters = new Map(); }
+  async fetch(req) {
+    const u = new URL(req.url);
+    if (u.pathname === "/next") {
+      await this.ctx.storage.put("lastPoll", Date.now());
+      const j = this.jobs.find((x) => !x.taken); if (!j) return new Response(null, { status: 204 });
+      j.taken = Date.now(); return Response.json({ id: j.id, body: j.body });
+    }
+    if (u.pathname === "/result") {
+      const { id, rep, error, status } = await req.json(); const w = this.waiters.get(id);
+      this.jobs = this.jobs.filter((x) => x.id !== id); if (w) { w({ rep, error, status }); this.waiters.delete(id); }
+      return Response.json({ ok: !!w });
+    }
+    if (u.pathname === "/status") return Response.json({ lastPoll: (await this.ctx.storage.get("lastPoll")) || 0, pending: this.jobs.length });
+    if (u.pathname === "/enqueue") {
+      const last = (await this.ctx.storage.get("lastPoll")) || 0;
+      if (Date.now() - last > 90000) return Response.json({ down: true });
+      const id = crypto.randomUUID(); const body = await req.json();
+      const p = new Promise((res) => this.waiters.set(id, res));
+      this.jobs.push({ id, body, t: Date.now() });
+      const timeout = new Promise((res) => setTimeout(() => res({ timeout: true }), 120000));
+      const r = await Promise.race([p, timeout]);
+      if (r.timeout) { this.jobs = this.jobs.filter((x) => x.id !== id); this.waiters.delete(id); return Response.json({ down: true }); }
+      return Response.json(r);
+    }
+    return new Response("not found", { status: 404 });
+  }
+}
+const dq = (env) => env.DEEPQ.get(env.DEEPQ.idFromName("main"));
 
 const VERSION = "0.2.0";
 const NETS = {
@@ -9,10 +42,13 @@ const NETS = {
   "base-sepolia": { v2: "eip155:84532", v1: "base-sepolia", asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", name: "USDC" },
 };
 const CHAINS = {
-  base: { id: 8453, rpc: "https://mainnet.base.org" }, ethereum: { id: 1, rpc: "https://ethereum-rpc.publicnode.com" },
-  gnosis: { id: 100, rpc: "https://rpc.gnosischain.com" }, optimism: { id: 10, rpc: "https://mainnet.optimism.io" },
-  arbitrum: { id: 42161, rpc: "https://arb1.arbitrum.io/rpc" }, polygon: { id: 137, rpc: "https://polygon-rpc.com" },
-  bsc: { id: 56, rpc: "https://bsc-dataseed.binance.org" },
+  base: { id: 8453, rpc: ["https://base-rpc.publicnode.com", "https://mainnet.base.org", "https://1rpc.io/base", "https://base.drpc.org"] },
+  ethereum: { id: 1, rpc: ["https://ethereum-rpc.publicnode.com", "https://1rpc.io/eth", "https://eth.drpc.org"] },
+  gnosis: { id: 100, rpc: ["https://gnosis-rpc.publicnode.com", "https://rpc.gnosischain.com", "https://1rpc.io/gnosis"] },
+  optimism: { id: 10, rpc: ["https://optimism-rpc.publicnode.com", "https://mainnet.optimism.io"] },
+  arbitrum: { id: 42161, rpc: ["https://arbitrum-one-rpc.publicnode.com", "https://arb1.arbitrum.io/rpc"] },
+  polygon: { id: 137, rpc: ["https://polygon-bor-rpc.publicnode.com", "https://polygon-rpc.com"] },
+  bsc: { id: 56, rpc: ["https://bsc-rpc.publicnode.com", "https://bsc-dataseed.binance.org"] },
 };
 const PRICES = { "/v1/preapproval": 10000, "/v1/scan-token": 10000, "/v1/deep": 50000 };
 const DESCR = {
@@ -35,8 +71,18 @@ class BadInput extends Error {}
 
 async function rpc(chain, method, params) {
   const c = CHAINS[chain]; if (!c) throw new BadInput(`unsupported chain: ${chain} (${Object.keys(CHAINS).join(", ")})`);
-  const r = await fetch(c.rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
-  const j = await r.json(); if (j.error) throw new Error(JSON.stringify(j.error)); return j.result;
+  let lastErr = null;
+  for (const url of c.rpc) {
+    try {
+      const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(8000) });
+      if (!r.ok) { lastErr = `HTTP ${r.status} ${url}`; continue; }
+      const j = await r.json();
+      if (j.error) { if (method === "eth_call") throw new Error("revert"); lastErr = JSON.stringify(j.error); continue; }
+      if (j.result === undefined || j.result === null) { lastErr = `empty result ${url}`; continue; }
+      return j.result;
+    } catch (e) { if (String(e).includes("revert")) throw e; lastErr = String(e); }
+  }
+  throw new Error(`RPC unavailable for ${chain}: ${lastErr}`);
 }
 const ethCall = async (chain, to, data) => { try { return await rpc(chain, "eth_call", [{ to, data }, "latest"]); } catch { return null; } };
 const addrFromWord = (w) => { if (!w || w.length < 42) return null; const a = "0x" + w.slice(-40); return /^0x0+$/.test(a) ? null : a; };
@@ -99,7 +145,8 @@ function riskFromBytecode(b) {
 }
 
 async function sourcifyVerified(chain, address) {
-  try { const r = await fetch(`https://sourcify.dev/server/v2/contract/${CHAINS[chain].id}/${address}`); return r.status === 200; } catch { return false; }
+  try { const r = await fetch(`https://sourcify.dev/server/v2/contract/${CHAINS[chain].id}/${address}`, { signal: AbortSignal.timeout(8000) });
+    if (r.status === 200) return true; if (r.status === 404) return false; return null; } catch { return null; }
 }
 
 async function scanToken(body) {
@@ -122,7 +169,8 @@ async function preapproval(body) {
   const [ts, tn] = riskFromBytecode(tok); let [s, n] = riskFromBytecode(sp); const notes = [...n];
   const verified = sp.is_contract ? await sourcifyVerified(chain, (sp.proxy && sp.proxy.implementation) || spender) : false;
   if (!sp.is_contract) { notes.push("Spender is an EOA: whoever holds that key can move the approved tokens."); s += 50; }
-  if (sp.is_contract && !verified) { notes.push("Spender source not verified on Sourcify."); s += 20; }
+  if (sp.is_contract && verified === false) { notes.push("Spender source not verified on Sourcify."); s += 20; }
+  if (sp.is_contract && verified === null) notes.push("Sourcify unreachable right now: verification status unknown.");
   const unlimited = allowance !== null && allowance >= 2n ** 255n;
   if (unlimited) { notes.push("Unlimited allowance: consider revoking or approving the exact amount."); s += 15; }
   s = Math.min(s, 100);
@@ -181,14 +229,19 @@ async function bump(env, key, by = 1) { if (!env.S6KV) return; const v = parseIn
 async function backend(env) { if (!env.S6KV) return null; return env.S6KV.get("backend_url"); }
 
 async function deepViaBox(env, body) {
-  const url = await backend(env); if (!url) return { down: true };
   try {
-    const r = await fetch(url.replace(/\/$/, "") + "/internal/deep", { method: "POST", headers: { "content-type": "application/json", "x-backend-token": env.BACKEND_TOKEN || "" },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(150000) });
-    if (r.status === 400) return { bad: (await r.json()).error };
-    if (!r.ok) return { down: true };
-    return { rep: await r.json() };
+    const r = await (await dq(env).fetch("https://dq/enqueue", { method: "POST", body: JSON.stringify(body) })).json();
+    if (r.down) return { down: true };
+    if (r.status === 400) return { bad: r.error };
+    if (r.error || !r.rep) return { down: true };
+    return { rep: r.rep };
   } catch { return { down: true }; }
+}
+async function internal(request, env, p) {
+  if (!env.BACKEND_TOKEN || request.headers.get("x-backend-token") !== env.BACKEND_TOKEN) return json({ error: "forbidden" }, 403);
+  const target = p === "/internal/next" ? "https://dq/next" : "https://dq/result";
+  const r = await dq(env).fetch(target, { method: request.method, body: request.method === "POST" ? await request.text() : undefined });
+  return new Response(r.body, { status: r.status, headers: { "content-type": "application/json" } });
 }
 
 function info(env, origin) {
@@ -203,7 +256,8 @@ function openapi(env, origin) {
   for (const p of [...Object.keys(PRICES), "/v1/free/preapproval"]) {
     const sch = inputSchema(p);
     paths[p] = { post: { operationId: p.replace(/\W+/g, "_").replace(/^_/, ""), summary: DESCR[p] || "Free pre-approval check (rate limited)",
-      ...(PRICES[p] ? { "x-x402": { price_usdc: PRICES[p] / 1e6, network: N.v2, payTo: env.PAY_TO, asset: N.asset } } : {}),
+      ...(PRICES[p] ? { "x-x402": { price_usdc: PRICES[p] / 1e6, network: N.v2, payTo: env.PAY_TO, asset: N.asset },
+        "x-payment-info": { protocols: ["x402"], price: { mode: "fixed", currency: "USD", amount: String(PRICES[p] / 1e6) }, network: N.v2, payTo: env.PAY_TO } } : {}),
       requestBody: { required: true, content: { "application/json": { schema: { type: "object",
         properties: Object.fromEntries(Object.entries(sch).map(([k, v]) => [k, { type: "string", description: v.description || "" }])),
         required: Object.entries(sch).filter(([, v]) => v.required).map(([k]) => k) }, example: example(p) } } },
@@ -242,26 +296,40 @@ export default {
     const ip = request.headers.get("cf-connecting-ip") || "unknown";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, payment-signature, x-payment", "access-control-allow-methods": "GET, POST, OPTIONS" } });
     try {
-      if (request.method === "GET") {
+      const getPaid = request.method === "GET" && (PRICES[p] || p === "/v1/free/preapproval") && (request.headers.get("payment-signature") || request.headers.get("x-payment") || p === "/v1/free/preapproval");
+      if (request.method === "GET" && p !== "/internal/next" && p !== "/internal/payments" && !getPaid) {
         if (p === "/") return new Response(landing(env, origin), { headers: { "content-type": "text/html; charset=utf-8" } });
         if (p === "/health") {
-          const hb = env.S6KV ? await env.S6KV.get("backend_heartbeat") : null; const bu = await backend(env);
-          let deep = "down"; if (bu) { try { const r = await fetch(bu.replace(/\/$/, "") + "/health", { signal: AbortSignal.timeout(5000) }); deep = r.ok ? "up" : "down"; } catch {} }
-          return json({ ok: true, version: VERSION, network: NETS[env.NETWORK || "base-sepolia"].v2, deep, backend_heartbeat: hb });
+          let st = { lastPoll: 0, pending: 0 }; try { st = await (await dq(env).fetch("https://dq/status")).json(); } catch {}
+          const age = st.lastPoll ? Math.round((Date.now() - st.lastPoll) / 1000) : null;
+          return json({ ok: true, version: VERSION, network: NETS[env.NETWORK || "base-sepolia"].v2, deep: age !== null && age <= 90 ? "up" : "down", deep_last_poll_s: age, deep_pending: st.pending });
         }
         if (p === "/v1/info") return json(info(env, origin));
         if (p === "/openapi.json") return json(openapi(env, origin));
         if (p === "/llms.txt") return new Response(llms(env, origin), { headers: { "content-type": "text/plain; charset=utf-8" } });
-        if (p === "/.well-known/x402") return json({ x402Version: 2, resources: Object.keys(PRICES).map((x) => origin + x),
+        if (p === "/.well-known/x402") return json({ version: 1, x402Version: 2, resources: Object.keys(PRICES).map((x) => origin + x),
           items: Object.keys(PRICES).map((x) => ({ resource: origin + x, method: "POST", description: DESCR[x], accepts: [reqs(env, origin, x, 2)] })), payTo: env.PAY_TO });
         if (p === "/v1/stats" && env.S6KV) { const ks = ["calls", "paid_calls", "free_calls", "p402"]; const v = await Promise.all(ks.map((k) => env.S6KV.get("stat:" + k)));
           return json(Object.fromEntries(ks.map((k, i) => [k, parseInt(v[i] || "0")]))); }
-        if (PRICES[p]) return paymentRequired(env, origin, p, "use POST with a JSON body; x402 payment required");
+        if (PRICES[p] && !request.headers.get("payment-signature") && !request.headers.get("x-payment")) return paymentRequired(env, origin, p, "PAYMENT-SIGNATURE header is required (GET with query string or POST with JSON body)");
         return json({ error: "not found" }, 404);
       }
-      if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
+      if (p === "/internal/next" || p === "/internal/result") return internal(request, env, p);
+      if (p === "/internal/payments") {  // elenco pagamenti regolati (per redditi.csv sul box), autenticato
+        if (!env.BACKEND_TOKEN || request.headers.get("x-backend-token") !== env.BACKEND_TOKEN) return json({ error: "forbidden" }, 403);
+        const l = await env.S6KV.list({ prefix: "pay:" }); const out = [];
+        for (const k of l.keys) { const v = await env.S6KV.get(k.name); if (v) out.push(JSON.parse(v)); }
+        return json({ payments: out });
+      }
+      if (p === "/internal/selftest-deep") {  // test autenticato della coda deep, senza pagamento (non pubblico)
+        if (!env.BACKEND_TOKEN || request.headers.get("x-backend-token") !== env.BACKEND_TOKEN) return json({ error: "forbidden" }, 403);
+        const t0 = Date.now(); const r = await deepViaBox(env, await request.json()); return json({ ms: Date.now() - t0, ...r });
+      }
+      if (request.method !== "POST" && !getPaid) return json({ error: "method not allowed" }, 405);
       if (!PRICES[p] && p !== "/v1/free/preapproval") return json({ error: "not found" }, 404);
-      let body; try { body = await request.json(); } catch { return json({ error: "invalid JSON" }, 400); }
+      let body;
+      if (getPaid) body = Object.fromEntries(url.searchParams.entries());
+      else { try { body = await request.json(); } catch { body = {}; } }
       ctx.waitUntil(bump(env, "stat:calls"));
       if (p === "/v1/free/preapproval") {
         const key = `free:${romeDay()}:${ip}`; const used = env.S6KV ? parseInt((await env.S6KV.get(key)) || "0") : 0;
@@ -273,10 +341,12 @@ export default {
       }
       const sig2 = request.headers.get("payment-signature"), sig1 = request.headers.get("x-payment");
       if (!sig2 && !sig1) { ctx.waitUntil(bump(env, "stat:p402")); return paymentRequired(env, origin, p, "PAYMENT-SIGNATURE header is required"); }
+      let exampleUsed = false;
+      if (p.includes("preapproval") ? !(body && body.token && body.spender) : !(body && body.address)) { body = example(p); exampleUsed = true; }
       const v = sig2 ? 2 : 1; let payload; try { payload = unb64(sig2 || sig1); } catch { return json({ error: "malformed payment header" }, 400); }
       const rq = reqs(env, origin, p, v);
       const ver = await facilitator(env, "verify", payload, rq, v);
-      if (!ver.isValid) return paymentRequired(env, origin, p, `payment invalid: ${ver.invalidReason || ver.error}`);
+      if (!ver.isValid) return paymentRequired(env, origin, p, `payment invalid: ${ver.invalidReason || ver.error || JSON.stringify(ver).slice(0, 300)}`);
       let rep;
       if (p === "/v1/deep") {
         const r = await deepViaBox(env, body);
@@ -290,7 +360,8 @@ export default {
       if (!st.success) return paymentRequired(env, origin, p, `settlement failed: ${st.errorReason || st.error}`);
       ctx.waitUntil(bump(env, "stat:paid_calls"));
       if (env.S6KV) ctx.waitUntil(env.S6KV.put(`pay:${Date.now()}:${sresp.transaction}`, JSON.stringify({ t: new Date().toISOString(), p, ...sresp, amount: PRICES[p], fac: st._facilitator }), { expirationTtl: 60 * 60 * 24 * 400 }));
-      rep.billing = { paid: true, settlement: sresp }; return json(rep, 200, hdr);
+      rep.billing = { paid: true, settlement: sresp }; if (exampleUsed) rep.note = "Required fields missing: the documented example input was used.";
+      return json(rep, 200, hdr);
     } catch (e) {
       if (e instanceof BadInput) return json({ error: e.message, charged: false }, 400);
       return json({ error: "internal error, not charged", detail: String(e).slice(0, 200) }, 500);

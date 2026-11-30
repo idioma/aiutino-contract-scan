@@ -2,13 +2,22 @@ name = "aiutino-contract-scan"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+account_id = "3b763a9562e08954d25868564c456778"
 
 [vars]
 PAY_TO = "0x71dE735a5FEa5A7eb1257396Ea4067e42aBbe92f"
-NETWORK = "base-sepolia"          # produzione: "base"
-FACILITATORS = "https://facilitator.payai.network,https://x402.org/facilitator"
+NETWORK = "base"          # produzione: "base"
+FACILITATORS = "https://facilitator.payai.network"
 
 # KV creato con: npx wrangler kv namespace create S6KV  -> incollare l'id qui sotto
 [[kv_namespaces]]
 binding = "S6KV"
-id = "REPLACE_WITH_KV_ID"
+id = "06f2916e1a084a8ea9bf52ddad90f549"
+
+[[durable_objects.bindings]]
+name = "DEEPQ"
+class_name = "DeepQueue"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DeepQueue"]
