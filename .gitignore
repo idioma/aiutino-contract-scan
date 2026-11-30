@@ -1,0 +1,8 @@
+data/
+worker/node_modules/
+worker/.dev.vars
+worker/.wrangler/
+prove/*.db
+__pycache__/
+log.txt
+redditi.csv

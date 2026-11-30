@@ -1,0 +1,14 @@
+name = "aiutino-contract-scan"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+PAY_TO = "0x71dE735a5FEa5A7eb1257396Ea4067e42aBbe92f"
+NETWORK = "base-sepolia"          # produzione: "base"
+FACILITATORS = "https://facilitator.payai.network,https://x402.org/facilitator"
+
+# KV creato con: npx wrangler kv namespace create S6KV  -> incollare l'id qui sotto
+[[kv_namespaces]]
+binding = "S6KV"
+id = "REPLACE_WITH_KV_ID"

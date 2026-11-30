@@ -1,0 +1,172 @@
+{
+ "service": "aiutino-contract-scan",
+ "version": "0.1.0",
+ "chain": "base",
+ "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+ "disclaimer": "Analisi automatica rapida, non è un audit. Usare come primo filtro prima di firmare/approvare.",
+ "bytecode": {
+  "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "findings": [],
+  "proxy": {
+   "type": "ZeppelinOS upgradeable proxy",
+   "implementation": "0x2ce6311ddae708829bc0784c967b7d77d19fd779"
+  },
+  "is_contract": true,
+  "code_size": 1852,
+  "privileged_functions": {
+   "mint": [
+    "mint(address,uint256)"
+   ],
+   "owner_control": [
+    "owner()",
+    "transferOwnership(address)"
+   ],
+   "blacklist": [
+    "blacklist(address)"
+   ],
+   "upgrade": [
+    "upgradeToAndCall(address,bytes)",
+    "upgradeTo(address)"
+   ],
+   "permit": [
+    "permit(address,address,uint256,uint256,uint8,bytes32,bytes32)"
+   ],
+   "pause": [
+    "unpause()",
+    "pause()"
+   ]
+  },
+  "has_selfdestruct": false,
+  "has_delegatecall": true,
+  "onchain": {
+   "name": "USD Coin",
+   "symbol": "USDC",
+   "decimals": 6,
+   "totalSupply": 4245217673547105,
+   "owner": "0x3abd6f64a422225e61e435bae41db12096106df7",
+   "owner_type": "EOA",
+   "paused": false
+  }
+ },
+ "verified_source": {
+  "sourcify": true,
+  "contract": "FiatTokenV2_2",
+  "compiler": "0.6.12+commit.27d51765",
+  "files": 23
+ },
+ "source_heuristics": [
+  {
+   "severity": "info",
+   "file": "/Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/util/ECRecover.sol",
+   "line": 35,
+   "issue": "ecrecover usato: verificare controllo address(0), malleabilità s e replay (chainId/nonce/deadline)."
+  },
+  {
+   "severity": "info",
+   "file": "/Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v1/FiatTokenV1.sol",
+   "line": 59,
+   "issue": "Logica di blacklist: l'owner può bloccare indirizzi."
+  },
+  {
+   "severity": "info",
+   "file": "/Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v1/Blacklistable.sol",
+   "line": 9,
+   "issue": "Logica di blacklist: l'owner può bloccare indirizzi."
+  },
+  {
+   "severity": "info",
+   "file": "/Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v2/FiatTokenV2_1.sol",
+   "line": 16,
+   "issue": "Dipendenza da balanceOf(address(this)): possibile manipolazione con donazioni."
+  },
+  {
+   "severity": "info",
+   "file": "/Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v2/FiatTokenV2_1.sol",
+   "line": 20,
+   "issue": "Logica di blacklist: l'owner può bloccare indirizzi."
+  },
+  {
+   "severity": "info",
+   "file": "/Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v2/FiatTokenV2_2.sol",
+   "line": 32,
+   "issue": "Logica di blacklist: l'owner può bloccare indirizzi."
+  }
+ ],
+ "slither": {
+  "ok": true,
+  "count": 9,
+  "detectors": [
+   {
+    "check": "shadowing-local",
+    "impact": "Low",
+    "confidence": "High",
+    "description": "FiatTokenV2._increaseAllowance(address,address,uint256).owner (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v2/FiatTokenV2.sol#212) shadows:\n\t- Ownable.owner() (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v1/Ownable.sol#59-61) (function)"
+   },
+   {
+    "check": "shadowing-local",
+    "impact": "Low",
+    "confidence": "High",
+    "description": "FiatTokenV2_2.permit(address,address,uint256,uint256,uint8,bytes32,bytes32).owner (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v2/FiatTokenV2_2.sol#273) shadows:\n\t- Ownable.owner() (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v1/Ownable.sol#59-61) (function)"
+   },
+   {
+    "check": "shadowing-local",
+    "impact": "Low",
+    "confidence": "High",
+    "description": "FiatTokenV1._approve(address,address,uint256).owner (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v1/FiatTokenV1.sol#239) shadows:\n\t- Ownable.owner() (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v1/Ownable.sol#59-61) (function)"
+   },
+   {
+    "check": "shadowing-local",
+    "impact": "Low",
+    "confidence": "High",
+    "description": "FiatTokenV1.allowance(address,address).owner (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v1/FiatTokenV1.sol#182) shadows:\n\t- Ownable.owner() (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v1/Ownable.sol#59-61) (function)"
+   },
+   {
+    "check": "shadowing-local",
+    "impact": "Low",
+    "confidence": "High",
+    "description": "FiatTokenV2.permit(address,address,uint256,uint256,uint8,bytes32,bytes32).owner (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v2/FiatTokenV2.sol#188) shadows:\n\t- Ownable.owner() (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v1/Ownable.sol#59-61) (function)"
+   },
+   {
+    "check": "shadowing-local",
+    "impact": "Low",
+    "confidence": "High",
+    "description": "FiatTokenV2._decreaseAllowance(address,address,uint256).owner (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v2/FiatTokenV2.sol#226) shadows:\n\t- Ownable.owner() (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v1/Ownable.sol#59-61) (function)"
+   },
+   {
+    "check": "shadowing-local",
+    "impact": "Low",
+    "confidence": "High",
+    "description": "FiatTokenV2_2.permit(address,address,uint256,uint256,bytes).owner (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v2/FiatTokenV2_2.sol#96) shadows:\n\t- Ownable.owner() (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v1/Ownable.sol#59-61) (function)"
+   },
+   {
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "description": "EIP3009._requireValidAuthorization(address,bytes32,uint256,uint256) (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v2/EIP3009.sol#313-325) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(now > validAfter,FiatTokenV2: authorization is not yet valid) (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-"
+   },
+   {
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "description": "EIP2612._permit(address,address,uint256,uint256,bytes) (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-usdc-mainnet-base/contracts/v2/EIP2612.sol#77-112) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- require(bool,string)(deadline == type()(uint256).max || deadline >= now,FiatTokenV2: permit is expired) (Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-privat"
+   }
+  ]
+ },
+ "admin_control_score": 95,
+ "code_risk_score": 0,
+ "risk_score": 95,
+ "verdict": {
+  "controllo_admin": "ALTO",
+  "rischio_codice": "BASSO"
+ },
+ "verdict_text": "Controllo centralizzato ALTO (poteri privilegiati: mint, owner_control, blacklist, upgrade, permit, pause); rischio codice BASSO (0 finding Slither High/Medium, 0 euristiche high/medium).",
+ "summary": [
+  "Funzioni privilegiate 'mint': mint(address,uint256)",
+  "Funzioni privilegiate 'blacklist': blacklist(address)",
+  "Funzioni privilegiate 'upgrade': upgradeTo(address), upgradeToAndCall(address,bytes)",
+  "Funzioni privilegiate 'pause': pause(), unpause()",
+  "Contratto aggiornabile (ZeppelinOS upgradeable proxy): la logica può cambiare dopo l'approvazione.",
+  "Owner = EOA singola (nessun multisig/timelock visibile)."
+ ],
+ "elapsed_s": 4.05
+}

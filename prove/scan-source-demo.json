@@ -1,0 +1,61 @@
+{
+ "service": "aiutino-contract-scan",
+ "version": "0.1.0",
+ "chain": "base",
+ "address": null,
+ "disclaimer": "Analisi automatica rapida, non è un audit. Usare come primo filtro prima di firmare/approvare.",
+ "source_heuristics": [
+  {
+   "severity": "medium",
+   "file": "Main.sol",
+   "line": 4,
+   "issue": "Uso di tx.origin (autenticazione aggirabile via phishing/contratti intermedi)."
+  },
+  {
+   "severity": "high",
+   "file": "Main.sol",
+   "line": 3,
+   "issue": "initialize() pubblico senza modifier initializer: front-run/re-init."
+  },
+  {
+   "severity": "info",
+   "file": "Main.sol",
+   "line": 4,
+   "issue": "Chiamate esterne con valore: verificare reentrancy e checks-effects-interactions."
+  }
+ ],
+ "slither": {
+  "ok": true,
+  "count": 3,
+  "detectors": [
+   {
+    "check": "reentrancy-eth",
+    "impact": "High",
+    "confidence": "Medium",
+    "description": "Reentrancy in Bad.withdraw() (Main.sol#4):\n\tExternal calls:\n\t- (ok,None) = msg.sender.call{value: bal[msg.sender]}() (Main.sol#4)\n\tState variables written after the call(s):\n\t- bal[msg.sender] = 0 (Main.sol#4)\n\tBad.bal (Main.sol#2) can be used in cross function reentrancies:\n\t- Bad.bal (Main.sol#2)\n\t- Bad.deposit() (Main.sol#5)\n\t- Bad.withdraw() (Main.sol#4)"
+   },
+   {
+    "check": "tx-origin",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "description": "Bad.withdraw() (Main.sol#4) uses tx.origin for authorization: require(bool)(tx.origin == owner) (Main.sol#4)"
+   },
+   {
+    "check": "missing-zero-check",
+    "impact": "Low",
+    "confidence": "Medium",
+    "description": "Bad.initialize(address).o (Main.sol#3) lacks a zero-check on :\n\t\t- owner = o (Main.sol#3)"
+   }
+  ]
+ },
+ "admin_control_score": 0,
+ "code_risk_score": 36,
+ "risk_score": 36,
+ "verdict": {
+  "controllo_admin": "BASSO",
+  "rischio_codice": "MEDIO"
+ },
+ "verdict_text": "Controllo centralizzato BASSO (poteri privilegiati: nessuno rilevato); rischio codice MEDIO (2 finding Slither High/Medium, 2 euristiche high/medium).",
+ "summary": [],
+ "elapsed_s": 0.33
+}
