@@ -72,6 +72,9 @@ api=$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8402/health)
 pub="n/d"; [ -n "$URL" ] && pub=$(curl -s -m 10 -o /dev/null -w '%{http_code}' $URL/health)
 W=$(cat $D/config/worker_url 2>/dev/null); wst="n/d"; [ -n "$W" ] && wst=$(curl -s -m 10 -o /dev/null -w '%{http_code}' $W/health)
 stato="ok"; [ -n "$azioni" ] && stato="riavviato"; [ "$api" != "200" ] && stato="giù"
+lasthb=$(stat -c %Y $D/data/last_log 2>/dev/null || echo 0)
+if [ $QUIET = 1 ] && [ -z "$azioni" ] && [ $(( $(date +%s) - lasthb )) -lt 3300 ]; then exit 0; fi
+touch $D/data/last_log
 log "AVVIO stato=$stato net=$NET backend=$api tunnel=${URL:-nessuno}($pub) worker=${W:-non-deployato}($wst) azioni:${azioni:- nessuna}"
 [ $QUIET = 0 ] && tail -1 $D/log.txt
 exit 0

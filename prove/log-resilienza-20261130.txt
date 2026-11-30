@@ -1,0 +1,6 @@
+2026-11-30 14:03:01 RESTART server
+2026-11-30 14:04:04 HEARTBEAT pubblico= health_pubblico=000 stats={"calls_total":1,"calls_paid":0,"payments":0}
+2026-11-30 14:13:42 TEST MANUALE (non automatico) deep via /internal/deep chain=base address=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 cache=False
+2026-11-30 14:13:42 TEST MANUALE (non automatico) deep via /internal/deep chain=base address=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 cache=True
+2026-11-30 14:15:31 AVVIO stato=riavviato net=base-sepolia backend=200 tunnel=nessuno(n/d) worker=non-deployato(n/d) azioni: backend-riavviato tunnel-fallito(quick tunnel provisioning failed with status 429: [10000] Tunnelstore request fa)
+2026-11-30 14:16:59 AVVIO stato=riavviato net=base-sepolia backend=200 tunnel=nessuno(n/d) worker=non-deployato(n/d) azioni: backend-riavviato
