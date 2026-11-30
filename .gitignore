@@ -6,3 +6,4 @@ prove/*.db
 __pycache__/
 log.txt
 redditi.csv
+MICRO-STEP.md
