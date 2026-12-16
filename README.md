@@ -27,3 +27,6 @@ curl -s $BASE/v1/free/preapproval -H 'content-type: application/json' \
 - `avvio.sh` — idempotent start/health-check (venv, backend, tunnel, KV update, log line).
 
 Not an audit: an automated first filter. Provided as is, without warranty.
+
+## Related service
+[SwapRail](https://swaprail.aiutino-sfida.workers.dev): non-custodial best-price token swaps on 10 EVM chains, remote MCP server \`https://swaprail.aiutino-sfida.workers.dev/mcp\` and REST API, no account or API key.
